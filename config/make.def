@@ -1,0 +1,30 @@
+####################################################################
+# Backend installation paths.
+# Shared by the plugin and example Makefiles. Adjust these paths
+# to match the local development environment or override them on
+# the make command line.
+####################################################################
+# CUDA Toolkit for the native CUDA backend.
+CUDA_PATH ?= /usr/local/cuda-13.0
+
+# ROCm installation for the HIP AMD backend.
+HIP_PATH ?= /usr/local/rocm/core-10.0
+
+# HIP headers and compatible CUDA Toolkit for the HIP NVIDIA backend.
+HIP_NVIDIA_PATH ?= /usr/local/cuda-13.0
+CUDA_PATH_FOR_HIP_COMPATIBILITY ?= /usr/local/cuda-13.0
+
+# ChipStar installation and HIP headers for the HIP Intel backend.
+CHIPSTAR_PATH ?= /usr/local/chipStar-1.2.1
+CHIP_HIP_PATH ?= $(CHIPSTAR_PATH)/HIP
+
+# ChipStar build directory and source and generated header locations.
+CHIPSTAR_BUILD_DIR     ?= $(CHIPSTAR_PATH)/build
+CHIPSTAR_INCLUDE       ?= $(CHIPSTAR_PATH)/include
+CHIPSTAR_BUILD_INCLUDE ?= $(CHIPSTAR_BUILD_DIR)/include
+
+# Candidate directories containing the ChipStar shared library.
+CHIPSTAR_BUILD_LIB     ?= $(CHIPSTAR_BUILD_DIR)/lib
+CHIPSTAR_BUILD_LIB64   ?= $(CHIPSTAR_BUILD_DIR)/lib64
+
+# OpenCL uses the compiler and linker search paths by default.
