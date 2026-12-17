@@ -23,6 +23,7 @@ namespace GSPar {
         enum Runtime {
             GSPAR_RT_NONE,
             GSPAR_RT_CUDA,
+            GSPAR_RT_HIP,
             GSPAR_RT_OPENCL
         };
 
@@ -557,6 +558,9 @@ namespace GSPar {
             BaseKernel(TDevice* device) : BaseKernel() {
                 this->device = device;
             }
+            /*
+            // Original getNumBlocksAndThreads from GSParLib. There is a bug here, it should not modify parameters from users.
+            // On the other hand, we hsould only expect an exception launched by the backend itself, CUDA, HIP, or OpenCL.
             virtual Dimensions getNumBlocksAndThreads(Dimensions dims, const unsigned int maxThreadsPerBlock, size_t* maxThreadsDimension) override {
                 #ifdef GSPAR_DEBUG
                     std::stringstream ss; // Using stringstream eases multi-threaded debugging
@@ -610,7 +614,103 @@ namespace GSPar {
 
                 return blocksAndThreads;
             }
+            */
+            virtual Dimensions getNumBlocksAndThreads(Dimensions dims, const unsigned int maxThreadsPerBlock, size_t* maxThreadsDimension) override {
+                #ifdef GSPAR_DEBUG
+                    std::stringstream ss; // Using stringstream eases multi-threaded debugging
+                    ss.str("");
+                #endif
 
+                /*
+                 * The Driver Interface follows CUDA/HIP/OpenCL-style launch
+                 * semantics.
+                 *
+                 * GSParLib must not tune, reduce, reshape, or validate the
+                 * user-defined thread-block shape in this function. The selected
+                 * block dimensions are launch parameters, and invalid launch
+                 * configurations must be reported by the underlying backend.
+                 *
+                 * This function only converts:
+                 *
+                 *   problem size + block size
+                 *
+                 * into:
+                 *
+                 *   grid size + block size
+                 *
+                 * In the returned Dimensions object:
+                 *   - min stores the number of blocks;
+                 *   - max stores the number of threads per block.
+                 */
+                Dimensions blocksAndThreads = {
+                    {1, 1}, // X
+                    {1, 1}, // Y
+                    {1, 1}  // Z
+                };
+
+                /*
+                 * These parameters are intentionally unused here.
+                 *
+                 * Backend-specific limits are enforced by CUDA, HIP, or OpenCL
+                 * when the kernel is launched. Keeping the parameters in the
+                 * signature preserves compatibility with the existing GSParLib
+                 * interface.
+                 */
+                (void)maxThreadsPerBlock;
+                (void)maxThreadsDimension;
+
+                #ifdef GSPAR_DEBUG
+                    if (this->numThreadsPerBlock) {
+                        ss << "[GSPar Kernel " << this << "] Configured num of threads per block is " << this->numThreadsPerBlock.toString() << std::endl;
+                        std::cout << ss.str();
+                        ss.str("");
+                    }
+                #endif
+
+                for (int d = 0; d < SUPPORTED_DIMS; d++) {
+                    if (dims[d]) {
+                        /*
+                         * Use the user-defined block dimension when it exists.
+                         * Otherwise, keep the CUDA/HIP dim3 default value of 1.
+                         *
+                         * Examples:
+                         *   dim3 block(128)       == dim3 block(128, 1, 1)
+                         *   dim3 block(16, 16)    == dim3 block(16, 16, 1)
+                         *
+                         * This is not automatic tuning. It is only the neutral
+                         * default value for dimensions not explicitly configured.
+                         */
+                        if (this->numThreadsPerBlock[d]) {
+                            blocksAndThreads[d].max = this->numThreadsPerBlock[d].max;
+                        }
+                        else {
+                            blocksAndThreads[d].max = 1;
+                        }
+
+                        /*
+                         * Compute only the grid dimension:
+                         *
+                         *   gridDim.d = ceil(problemSize.d / blockDim.d)
+                         *
+                         * The block dimension is kept exactly as selected by the
+                         * user, or 1 when the user did not configure that
+                         * dimension.
+                         */
+                        blocksAndThreads[d].min = ceil((double)dims[d].delta() / blocksAndThreads[d].max);
+                    }
+                }
+
+                #ifdef GSPAR_DEBUG
+                    ss << "[GSPar Kernel " << this << "] Computed launch shape: ";
+                    ss << "blocks=(" << blocksAndThreads.x.min << "," << blocksAndThreads.y.min << "," << blocksAndThreads.z.min << "), ";
+                    ss << "threads=(" << blocksAndThreads.x.max << "," << blocksAndThreads.y.max << "," << blocksAndThreads.z.max << ")" << std::endl;
+                    std::cout << ss.str();
+                    ss.str("");
+                #endif
+
+                return blocksAndThreads;
+            }
+  
         public:
             BaseKernel() { }
             BaseKernel(TDevice* device, const std::string kernelSource, const std::string kernelName) : BaseKernel(device) {
